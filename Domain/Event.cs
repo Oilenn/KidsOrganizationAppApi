@@ -1,8 +1,9 @@
-﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System;
 
 namespace KidsOrganizationApp.Domain
 {
@@ -13,7 +14,7 @@ namespace KidsOrganizationApp.Domain
         public DateTime Date { get; private set; } = DateTime.MinValue;
         public List<Document> Documents { get; private set; } = new List<Document>();
 
-        private const int NameLenght = 100;
+        private const int MaxNameLength = 100;
 
         protected Event() { }
 
@@ -30,7 +31,12 @@ namespace KidsOrganizationApp.Domain
 
         public void ChangeDate(DateTime dateTime)
         {
-            Date = dateTime;
+            if (dateTime == default)
+                throw new ValidationException("Укажите дату мероприятия.");
+
+            Date = dateTime.Kind == DateTimeKind.Local
+                ? dateTime.ToUniversalTime()
+                : DateTime.SpecifyKind(dateTime, DateTimeKind.Utc);
         }
 
         public void AddDocument(List<Document> documents)
@@ -44,12 +50,12 @@ namespace KidsOrganizationApp.Domain
         public void ChangeName(string name)
         {
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("Имя не может быть пустым!");
+                throw new ValidationException("Имя не может быть пустым!");
 
             name = name.Trim();
 
-            if (name.Length > NameLenght)
-                name = name.Substring(0, NameLenght);
+            if (name.Length > MaxNameLength)
+                throw new ValidationException("Название мероприятия длиннее 100 символов.");
 
             Name = name;
         }

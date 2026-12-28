@@ -1,17 +1,41 @@
-﻿using KidsOrganizationApp.Domain;
+using System.ComponentModel.DataAnnotations;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository.Interface;
 using Microsoft.EntityFrameworkCore;
-using System.Xml.Linq;
 
 namespace KidsOrganizationApp.Repository
 {
     public class ParentRepository : IParentRepository
     {
-        private AppDbContext _context;
+        private readonly AppDbContext _context;
 
         public ParentRepository(AppDbContext appDbContext)
         {
             _context = appDbContext;
+        }
+
+        public async Task<List<Parent>> GetPageAsync(PersonQuery query, CancellationToken cancellationToken)
+        {
+            var items = _context.Parents.AsQueryable();
+            if (query.Name != null)
+                items = items.Where(item => item.FullName.Name == query.Name.Trim());
+            if (query.Surname != null)
+                items = items.Where(item => item.FullName.Surname == query.Surname.Trim());
+            if (query.Patronymic != null)
+                items = items.Where(item => item.FullName.Patronymic == query.Patronymic.Trim());
+            if (query.MembershipStatus != null)
+                items = items.Where(item => item.MembershipStatus == query.MembershipStatus);
+
+            return await items
+                .AsNoTracking()
+                .Include(person => person.Documents)
+                .OrderBy(person => person.FullName.Surname)
+                .ThenBy(person => person.FullName.Name)
+                .ThenBy(person => person.Id)
+                .Skip(query.Offset)
+                .Take(query.Limit)
+                .AsSplitQuery()
+                .ToListAsync(cancellationToken);
         }
 
         public void Add(Parent parent)
@@ -44,7 +68,7 @@ namespace KidsOrganizationApp.Repository
                 .ToListAsync(cancellationToken);
         }
 
-        public Parent GetById(Guid id)
+        public Parent? GetById(Guid id)
         {
             return _context.Parents
                 .Include(parent => parent.Documents)
@@ -63,6 +87,7 @@ namespace KidsOrganizationApp.Repository
         public List<Parent> GetByName(string name)
         {
             return _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Name == name)
                 .ToList();
         }
@@ -72,6 +97,7 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Name == name)
                 .ToListAsync(cancellationToken);
         }
@@ -79,6 +105,7 @@ namespace KidsOrganizationApp.Repository
         public List<Parent> GetByPatronymic(string patronymic)
         {
             return _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Patronymic == patronymic)
                 .ToList();
         }
@@ -88,6 +115,7 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Patronymic == patronymic)
                 .ToListAsync(cancellationToken);
         }
@@ -95,6 +123,7 @@ namespace KidsOrganizationApp.Repository
         public List<Parent> GetBySurname(string surname)
         {
             return _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Surname == surname)
                 .ToList();
         }
@@ -104,6 +133,7 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Parents
+                .Include(c => c.Documents)
                 .Where(c => c.FullName.Surname == surname)
                 .ToListAsync(cancellationToken);
         }
@@ -112,7 +142,7 @@ namespace KidsOrganizationApp.Repository
         {
             var parent = GetById(id);
             if (parent == null)
-                throw new NullReferenceException(nameof(parent));
+                throw new KeyNotFoundException();
 
             _context.Parents.Remove(parent);
             _context.SaveChanges();
@@ -123,7 +153,7 @@ namespace KidsOrganizationApp.Repository
             var parent = await GetByIdAsync(id, cancellationToken);
             using var operation = await _context.EnterOperationAsync(cancellationToken);
             if (parent == null)
-                throw new NullReferenceException(nameof(parent));
+                throw new KeyNotFoundException();
 
             _context.Parents.Remove(parent);
             await _context.SaveChangesAsync(cancellationToken);
@@ -131,8 +161,7 @@ namespace KidsOrganizationApp.Repository
 
         public void Update(Parent parent)
         {
-            if (parent == null)
-                throw new NullReferenceException(nameof(parent));
+            ArgumentNullException.ThrowIfNull(parent);
 
             _context.Update(parent);
             _context.SaveChanges();
@@ -142,11 +171,15 @@ namespace KidsOrganizationApp.Repository
         {
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
-            if (parent == null)
-                throw new NullReferenceException(nameof(parent));
+            ArgumentNullException.ThrowIfNull(parent);
 
-            _context.Update(parent);
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            if (await _context.Children.AnyAsync(c => c.DateBirth <= parent.DateBirth
+                && c.Parents.Any(p => p.Id == parent.Id), cancellationToken))
+                throw new ValidationException("Родитель должен быть старше каждого связанного ребёнка.");
+
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
     }
 }

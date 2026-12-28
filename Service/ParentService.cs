@@ -1,4 +1,4 @@
-﻿using KidsOrganizationApp.Domain;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository;
 using KidsOrganizationApp.Repository.Interface;
 using KidsOrganizationApp.Service.DTO;
@@ -8,6 +8,7 @@ namespace KidsOrganizationApp.Service
 {
     public interface IParentService
     {
+        Task<List<ParentDTO>> GetPageAsync(PersonQuery query, CancellationToken cancellationToken);
         Task<ParentDTO> AddAsync(ParentDTO dto, CancellationToken cancellationToken = default);
         Task UpdateAsync(ParentDTO dto, CancellationToken cancellationToken = default);
         Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
@@ -30,6 +31,12 @@ namespace KidsOrganizationApp.Service
             _mapper = mapper;
         }
 
+        public async Task<List<ParentDTO>> GetPageAsync(PersonQuery query, CancellationToken cancellationToken)
+        {
+            var page = await _parentRepository.GetPageAsync(query, cancellationToken);
+            return _mapper.ToDTO(page);
+        }
+
         public async Task<ParentDTO> AddAsync(ParentDTO dto, CancellationToken cancellationToken = default)
         {
             Parent parent = _mapper.ToNewDomain(dto);
@@ -40,10 +47,11 @@ namespace KidsOrganizationApp.Service
 
         public async Task UpdateAsync(ParentDTO dto, CancellationToken cancellationToken = default)
         {
-            var parent = await _parentRepository.GetByIdAsync(dto.Id, cancellationToken);
-            _mapper.UpdateDomain(parent!, dto);
+            var parent = await _parentRepository.GetByIdAsync(dto.Id, cancellationToken)
+                ?? throw new KeyNotFoundException();
+            _mapper.UpdateDomain(parent, dto);
 
-            await _parentRepository.UpdateAsync(parent!, cancellationToken);
+            await _parentRepository.UpdateAsync(parent, cancellationToken);
         }
 
         public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -53,8 +61,9 @@ namespace KidsOrganizationApp.Service
 
         public async Task<ParentDTO> GetParentByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            var parent = await _parentRepository.GetByIdAsync(id, cancellationToken);
-            return _mapper.ToDTO(parent!);
+            var parent = await _parentRepository.GetByIdAsync(id, cancellationToken)
+                ?? throw new KeyNotFoundException();
+            return _mapper.ToDTO(parent);
         }
 
         public async Task<List<ParentDTO>> GetAllParentsAsync(CancellationToken cancellationToken = default)

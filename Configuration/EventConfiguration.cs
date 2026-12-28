@@ -20,6 +20,7 @@ namespace KidsOrganizationApp.Configuration
                    .IsRequired();
 
             builder.Property(e => e.Date)
+                   .HasConversion(date => date, date => DateTime.SpecifyKind(date, DateTimeKind.Utc))
                    .IsRequired();
 
             builder.HasMany(e => e.Documents)

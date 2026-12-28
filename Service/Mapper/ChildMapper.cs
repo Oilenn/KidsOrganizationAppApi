@@ -1,11 +1,5 @@
-﻿using KidsOrganizationApp.Domain;
-using KidsOrganizationApp.Repository.Interface;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Service.DTO;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace KidsOrganizationApp.Service.Mapper
 {
@@ -18,13 +12,14 @@ namespace KidsOrganizationApp.Service.Mapper
                 child.Id,
                 child.FullName.Name,
                 child.FullName.Surname,
-                child.FullName.Patronymic,
+                child.FullName.Patronymic ?? string.Empty,
                 child.Contact.MobileNumber,
                 child.Contact.LivingPlace,
                 child.DateBirth,
                 child.Parents.Select(parent => parent.Id).ToList(),
                 child.Contact.Email
             );
+            childDTO.MembershipStatus = (int)child.MembershipStatus;
             childDTO.DocumentIds = child.Documents.Select(document => document.Id).ToList();
 
             return childDTO;
@@ -49,6 +44,7 @@ namespace KidsOrganizationApp.Service.Mapper
                 new List<Parent>(),
                 new List<Document>());
 
+            child.MembershipStatus = (MembershipStatus)dto.MembershipStatus;
             return child;
         }
 

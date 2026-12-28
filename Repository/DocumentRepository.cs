@@ -1,4 +1,4 @@
-﻿using KidsOrganizationApp.Domain;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository.Interface;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,7 +39,7 @@ namespace KidsOrganizationApp.Repository
             return await _context.Documents.ToListAsync(cancellationToken);
         }
 
-        public Document GetById(Guid id)
+        public Document? GetById(Guid id)
         {
             return _context.Documents.Find(id);
         }
@@ -53,8 +53,7 @@ namespace KidsOrganizationApp.Repository
 
         public void Update(Document document)
         {
-            if (document == null)
-                throw new NullReferenceException(nameof(document));
+            ArgumentNullException.ThrowIfNull(document);
 
             _context.Documents.Update(document);
             _context.SaveChanges();
@@ -64,8 +63,7 @@ namespace KidsOrganizationApp.Repository
         {
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
-            if (document == null)
-                throw new NullReferenceException(nameof(document));
+            ArgumentNullException.ThrowIfNull(document);
 
             _context.Documents.Update(document);
             await _context.SaveChangesAsync(cancellationToken);
@@ -75,7 +73,7 @@ namespace KidsOrganizationApp.Repository
         {
             var doc = GetById(id);
             if (doc == null)
-                throw new NullReferenceException(nameof(doc));
+                throw new KeyNotFoundException();
 
             _context.Remove(doc);
             _context.SaveChanges();
@@ -86,7 +84,7 @@ namespace KidsOrganizationApp.Repository
             var doc = await GetByIdAsync(id, cancellationToken);
             using var operation = await _context.EnterOperationAsync(cancellationToken);
             if (doc == null)
-                throw new NullReferenceException(nameof(doc));
+                throw new KeyNotFoundException();
 
             _context.Remove(doc);
             await _context.SaveChangesAsync(cancellationToken);

@@ -1,10 +1,10 @@
-﻿using KidsOrganizationApp.Domain;
+using KidsOrganizationApp.Domain;
 
 namespace KidsOrganizationApp.Repository.Interface
 {
     public interface IChildRepository
     {
-        Child GetById(Guid id);
+        Child? GetById(Guid id);
         List<Child> GetAll();
         List<Child> GetByName(string name);
         List<Child> GetBySurname(string surname);
@@ -18,6 +18,7 @@ namespace KidsOrganizationApp.Repository.Interface
         Task<List<Child>> GetByNameAsync(string name, CancellationToken cancellationToken = default);
         Task<List<Child>> GetBySurnameAsync(string surname, CancellationToken cancellationToken = default);
         Task<List<Child>> GetByPatronymicAsync(string patronymic, CancellationToken cancellationToken = default);
+        Task<List<Child>> GetPageAsync(PersonQuery query, CancellationToken cancellationToken);
         Task AddAsync(Child child, CancellationToken cancellationToken = default);
         Task RemoveAsync(Guid id, CancellationToken cancellationToken = default);
         Task UpdateAsync(Child child, CancellationToken cancellationToken = default);

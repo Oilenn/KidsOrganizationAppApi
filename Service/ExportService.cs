@@ -1,172 +1,119 @@
-using ClosedXML.Excel;
-using KidsOrganizationApp.Service.DTO;
-using System.IO;
 using System.IO.Compression;
+using System.Text;
+using KidsOrganizationApp.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace KidsOrganizationApp.Service;
 
-public interface IExportService
+public sealed class ExportService(AppDbContext db)
 {
-    Task ExportArchiveAsync(string archivePath, CancellationToken cancellationToken = default);
-}
-
-public class ExportService : IExportService
-{
-    private readonly IChildService _children;
-    private readonly IParentService _parents;
-    private readonly IEventService _events;
-    private readonly IDocumentService _documents;
-    private readonly IDocumentFileService _documentFiles;
-
-    public ExportService(
-        IChildService children,
-        IParentService parents,
-        IEventService events,
-        IDocumentService documents,
-        IDocumentFileService documentFiles)
+    public async Task<Stream> CreateArchiveAsync(CancellationToken token)
     {
-        _children = children;
-        _parents = parents;
-        _events = events;
-        _documents = documents;
-        _documentFiles = documentFiles;
-    }
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-    public async Task ExportArchiveAsync(string archivePath, CancellationToken cancellationToken = default)
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"kids-export-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), options);
         try
         {
-            await ParticipantsAsync(Path.Combine(directory, "Участники.xlsx"), cancellationToken);
-            await EventsAsync(Path.Combine(directory, "Мероприятия.xlsx"), cancellationToken);
-            await CopyDocumentsAsync(Path.Combine(directory, "Документы"), cancellationToken);
-            if (File.Exists(archivePath))
-                File.Delete(archivePath);
-            await ZipFile.CreateFromDirectoryAsync(directory, archivePath, cancellationToken);
+            // Один снимок данных. Закрываем транзакцию до передачи архива клиенту.
+            await using var transaction = await db.Database.BeginTransactionAsync(token);
+            await using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                await WritePeopleAsync(zip, token);
+                await WriteEventsAsync(zip, token);
+                await WriteDocumentsAsync(zip, token);
+            }
+            await transaction.CommitAsync(token);
+            file.Position = 0;
+            return file;
         }
-        finally
+        catch
         {
-            if (Directory.Exists(directory))
-                await Task.Run(() => Directory.Delete(directory, true));
+            await file.DisposeAsync();
+            throw;
         }
     }
 
-    private async Task ParticipantsAsync(string path, CancellationToken cancellationToken)
+    private async Task WritePeopleAsync(ZipArchive zip, CancellationToken token)
     {
-        var children = await _children.GetAllChildrenAsync(cancellationToken);
-        var parents = await _parents.GetAllParentsAsync(cancellationToken);
-        await Task.Run(() => SaveParticipants(path, children, parents), cancellationToken);
-    }
-
-    private static void SaveParticipants(string path, List<ChildDTO> children, List<ParentDTO> parents)
-    {
-        using var book = new XLWorkbook();
-        var sheet = book.AddWorksheet("Участники");
-        var headers = new[] { "Роль", "Фамилия", "Имя", "Отчество", "Дата рождения", "Телефон", "Адрес", "Электронная почта" };
-        for (var i = 0; i < headers.Length; i++)
-            sheet.Cell(1, i + 1).Value = headers[i];
-        var row = 2;
-        foreach (var c in children)
-            Write(
-                sheet,
-                row++,
-                "Ребёнок",
-                c.Surname,
-                c.Name,
-                c.Patronymic,
-                c.DateBirth,
-                c.MobileNumber,
-                c.LivingPlace,
-                c.Email);
-        foreach (var p in parents)
-            Write(
-                sheet,
-                row++,
-                "Родитель",
-                p.Surname,
-                p.Name,
-                p.Patronymic,
-                p.DateBirth,
-                p.MobileNumber,
-                p.LivingPlace,
-                p.Email);
-        Style(sheet, headers.Length);
-        book.SaveAs(path);
-    }
-
-    private async Task EventsAsync(string path, CancellationToken cancellationToken)
-    {
-        var events = await _events.GetAllAsync(cancellationToken);
-        await Task.Run(() => SaveEvents(path, events), cancellationToken);
-    }
-
-    private static void SaveEvents(string path, List<EventDTO> events)
-    {
-        using var book = new XLWorkbook();
-        var sheet = book.AddWorksheet("Мероприятия");
-        sheet.Cell(1, 1).Value = "Название";
-        sheet.Cell(1, 2).Value = "Дата";
-        var row = 2;
-        foreach (var e in events)
+        await using var output = CreateCsv(zip, "participants.csv");
+        await output.WriteLineAsync("ID;Роль;Фамилия;Имя;Отчество;Дата рождения;Телефон;Адрес;Email;Статус;ID родителей");
+        var children = db.Children.AsNoTracking().Include(c => c.Parents).OrderBy(c => c.Id);
+        await foreach (var child in children.AsAsyncEnumerable().WithCancellation(token))
         {
-            sheet.Cell(row, 1).Value = e.Name;
-            sheet.Cell(row++, 2).Value = e.Date;
+            var parents = string.Join(",", child.Parents.Select(p => p.Id).Order());
+            await output.WriteLineAsync(PersonRow(child.Id, "Ребёнок", child.FullName, child.DateBirth,
+                child.Contact, child.MembershipStatus, parents));
         }
 
-        Style(sheet, 2);
-        book.SaveAs(path);
+        var parentsQuery = db.Parents.AsNoTracking().OrderBy(p => p.Id);
+        await foreach (var parent in parentsQuery.AsAsyncEnumerable().WithCancellation(token))
+            await output.WriteLineAsync(PersonRow(parent.Id, "Родитель", parent.FullName, parent.DateBirth,
+                parent.Contact, parent.MembershipStatus, ""));
     }
 
-    private static void Write(
-        IXLWorksheet s,
-        int r,
-        string role,
-        string surname,
-        string name,
-        string patronymic,
-        DateTime birth,
-        string phone,
-        string place,
-        string? email)
+    private async Task WriteEventsAsync(ZipArchive zip, CancellationToken token)
     {
-        s.Cell(r, 1).Value = role;
-        s.Cell(r, 2).Value = surname;
-        s.Cell(r, 3).Value = name;
-        s.Cell(r, 4).Value = patronymic;
-        s.Cell(r, 5).Value = birth;
-        s.Cell(r, 5).Style.DateFormat.Format = "dd.MM.yyyy";
-        s.Cell(r, 6).Value = phone;
-        s.Cell(r, 7).Value = place;
-        s.Cell(r, 8).Value = email ?? string.Empty;
+        await using var output = CreateCsv(zip, "events.csv");
+        await output.WriteLineAsync("ID;Название;Дата UTC");
+        var events = db.Events.AsNoTracking().OrderBy(e => e.Date).ThenBy(e => e.Id);
+        await foreach (var item in events.AsAsyncEnumerable().WithCancellation(token))
+            await output.WriteLineAsync($"{item.Id};{Cell(item.Name)};{item.Date:O}");
     }
 
-    private static void Style(IXLWorksheet s, int columns)
+    private async Task WriteDocumentsAsync(ZipArchive zip, CancellationToken token)
     {
-        s.Range(1, 1, 1, columns).Style.Font.Bold = true;
-        s.Range(1, 1, 1, columns).Style.Fill.BackgroundColor = XLColor.FromHtml("243B6B");
-        s.Range(1, 1, 1, columns).Style.Font.FontColor = XLColor.White;
-        s.SheetView.FreezeRows(1);
-        s.Columns().AdjustToContents();
-    }
-
-    private async Task CopyDocumentsAsync(string directory, CancellationToken cancellationToken)
-    {
-        Directory.CreateDirectory(directory);
-        var missing = new List<string>();
-        foreach (var doc in await _documents.GetAllAsync(cancellationToken))
+        var documents = db.Documents.AsNoTracking().OrderBy(d => d.Id).Select(d => new
         {
-            if (File.Exists(doc.Path))
-                await _documentFiles.CopyAsync(
-                    doc.Path,
-                    Path.Combine(directory, Path.GetFileName(doc.Path)),
-                    overwrite: true,
-                    cancellationToken);
-            else
-                missing.Add($"{doc.TypeName}: {doc.Path}");
+            d.Id,
+            d.Type,
+            ChildId = EF.Property<Guid?>(d, "ChildId"),
+            ParentId = EF.Property<Guid?>(d, "ParentId"),
+            EventId = EF.Property<Guid?>(d, "EventId"),
+            ContentType = db.DocumentContents.Where(f => f.DocumentId == d.Id).Select(f => f.ContentType).SingleOrDefault()
+        });
+
+        await using (var output = CreateCsv(zip, "documents.csv"))
+        {
+            await output.WriteLineAsync("ID;Тип;ID ребёнка;ID родителя;ID мероприятия;Файл");
+            await foreach (var doc in documents.AsAsyncEnumerable().WithCancellation(token))
+            {
+                var name = doc.ContentType == null ? "" : FileName(doc.Id, doc.ContentType);
+                await output.WriteLineAsync($"{doc.Id};{(int)doc.Type};{doc.ChildId};{doc.ParentId};{doc.EventId};{name}");
+            }
         }
 
-        if (missing.Count > 0)
-            await File.WriteAllLinesAsync(Path.Combine(directory, "Не найдено.txt"), missing, cancellationToken);
+        var contents = db.DocumentContents.AsNoTracking().OrderBy(f => f.DocumentId);
+        await foreach (var content in contents.AsAsyncEnumerable().WithCancellation(token))
+        {
+            var entry = zip.CreateEntry(FileName(content.DocumentId, content.ContentType), CompressionLevel.NoCompression);
+            await using var stream = await entry.OpenAsync(token);
+            await stream.WriteAsync(content.Data, token);
+        }
+    }
+
+    private static string FileName(Guid id, string type) => $"documents/{id}.{DocumentService.Extension(type)}";
+
+    private static StreamWriter CreateCsv(ZipArchive zip, string name) =>
+        new(zip.CreateEntry(name).Open(), new UTF8Encoding(true));
+
+    private static string PersonRow(Guid id, string role, FullName name, DateTime birth, Contact contact,
+        MembershipStatus status, string parents) =>
+        $"{id};{role};{Cell(name.Surname)};{Cell(name.Name)};{Cell(name.Patronymic)};{birth:yyyy-MM-dd};" +
+        $"{Cell(contact.MobileNumber)};{Cell(contact.LivingPlace)};{Cell(contact.Email)};{(int)status};{parents}";
+
+    private static string Cell(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        if (text.Length > 0 && "=+-@".Contains(text[0]))
+            text = "'" + text;
+        return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 }

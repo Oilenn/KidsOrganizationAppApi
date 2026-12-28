@@ -1,22 +1,21 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
+using System.ComponentModel.DataAnnotations;
 namespace KidsOrganizationApp.Domain
 {
     public class Parent : IDomain
     {
         public Guid Id { get; private set; }
 
-        public FullName FullName { get; set; }
-        public Contact Contact { get; set; }
+        public FullName FullName { get; set; } = null!;
+        public Contact Contact { get; set; } = null!;
 
         public DateTime DateBirth { get; private set; } = DateTime.MinValue;
-        public MembershipStatus MembershipStatus { get; set; } = MembershipStatus.Active;
+        public MembershipStatus MembershipStatus
+        {
+            get;
+            set => field = Enum.IsDefined(value) ? value : throw new ValidationException("Неизвестный статус участия.");
+        }
 
-        public List<Document> Documents = new List<Document>();
+        public List<Document> Documents { get; private set; } = [];
 
         public const int MinAge = 16;
 
@@ -38,10 +37,13 @@ namespace KidsOrganizationApp.Domain
 
         public void ChangeDateBirth(DateTime birth)
         {
-            if (birth > DateTime.Today.AddYears(-MinAge))
-                throw new ArgumentException($"Родитель не может быть младше {MinAge} лет!");
+            if (birth.Date == default)
+                throw new ValidationException("Укажите дату рождения родителя.");
 
-            DateBirth = birth;
+            if (birth.Date > DateTime.Today.AddYears(-MinAge))
+                throw new ValidationException($"Родитель не может быть младше {MinAge} лет!");
+
+            DateBirth = birth.Date;
         }
 
         public void AddDocument(Document document)

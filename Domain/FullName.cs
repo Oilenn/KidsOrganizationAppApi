@@ -1,8 +1,9 @@
-﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System;
 
 namespace KidsOrganizationApp.Domain
 {
@@ -13,21 +14,21 @@ namespace KidsOrganizationApp.Domain
         public string Surname { get; }
         public string? Patronymic { get; }
 
-        protected FullName() { }
-
         public FullName(string name, string surname, string? patronymic)
         {
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("Имя не может быть пустым");
+                throw new ValidationException("Имя не может быть пустым");
 
             if (string.IsNullOrWhiteSpace(surname))
-                throw new ArgumentException("Фамилия не может быть пустой");
+                throw new ValidationException("Фамилия не может быть пустой");
 
             Name = name.Trim();
             Surname = surname.Trim();
             Patronymic = string.IsNullOrWhiteSpace(patronymic)
                 ? null
                 : patronymic.Trim();
+            if (Name.Length > 100 || Surname.Length > 100 || Patronymic?.Length > 100)
+                throw new ValidationException("Каждая часть ФИО должна содержать не более 100 символов.");
         }
 
         public bool Equals(FullName? other)

@@ -57,3 +57,14 @@ TestResult.xml
 nunit-*.xml
 
 .vs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pfx
+*.key
+http-client.env.json.user
+http-client.private.env.json
+__pycache__/

@@ -1,8 +1,5 @@
-﻿using KidsOrganizationApp.Domain;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Service.DTO;
-using System;
-using System.Collections.Generic;
-using System.Windows.Controls;
 
 namespace KidsOrganizationApp.Service.Mapper
 {
@@ -20,6 +17,7 @@ namespace KidsOrganizationApp.Service.Mapper
                 parent.Contact.LivingPlace,
                 parent.DateBirth,
                 parent.Contact.Email);
+            dto.MembershipStatus = (int)parent.MembershipStatus;
             dto.DocumentIds = parent.Documents.Select(document => document.Id).ToList();
             return dto;
         }
@@ -42,6 +40,7 @@ namespace KidsOrganizationApp.Service.Mapper
                 dto.DateBirth,
                 new List<Document>());
 
+            parent.MembershipStatus = (MembershipStatus)dto.MembershipStatus;
             return parent;
         }
 

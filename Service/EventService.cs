@@ -1,5 +1,5 @@
-﻿using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository.Interface;
 using KidsOrganizationApp.Service.DTO;
 using KidsOrganizationApp.Service.Mapper;
@@ -10,7 +10,7 @@ namespace KidsOrganizationApp.Service
     {
         Task<EventDTO> AddAsync(EventDTO dto, CancellationToken cancellationToken = default);
         Task<EventDTO> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
-        Task<List<EventDTO>> GetAllAsync(CancellationToken cancellationToken = default);
+        Task<List<EventDTO>> GetPageAsync(EventQuery query, CancellationToken cancellationToken);
         Task UpdateAsync(EventDTO dto, CancellationToken cancellationToken = default);
         Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     }
@@ -34,26 +34,24 @@ namespace KidsOrganizationApp.Service
             return _mapper.ToDTO(ev);
         }
 
-        public async Task<List<EventDTO>> GetAllAsync(CancellationToken cancellationToken = default)
+        public async Task<List<EventDTO>> GetPageAsync(EventQuery query, CancellationToken cancellationToken)
         {
-            var events = await _eventRepository.GetAllAsync(cancellationToken);
-            return events
-                .Select(_mapper.ToDTO)
-                .ToList();
+            var events = await _eventRepository.GetPageAsync(query, cancellationToken);
+            return _mapper.ToDTO(events);
         }
 
         public async Task<EventDTO> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
             var ev = await _eventRepository.GetByIdAsync(id, cancellationToken);
-            return _mapper.ToDTO(ev!);
+            return _mapper.ToDTO(ev ?? throw new KeyNotFoundException());
         }
 
         public async Task UpdateAsync(EventDTO dto, CancellationToken cancellationToken = default)
         {
             var ev = await _eventRepository.GetByIdAsync(dto.Id, cancellationToken);
-            _mapper.UpdateDomain(ev!, dto);
+            _mapper.UpdateDomain(ev ?? throw new KeyNotFoundException(), dto);
 
-            await _eventRepository.UpdateAsync(ev!, cancellationToken);
+            await _eventRepository.UpdateAsync(ev, cancellationToken);
         }
 
         public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)

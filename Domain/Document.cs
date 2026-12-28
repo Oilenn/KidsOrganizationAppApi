@@ -1,8 +1,9 @@
-﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System;
 
 namespace KidsOrganizationApp.Domain
 {
@@ -24,11 +25,16 @@ namespace KidsOrganizationApp.Domain
 
         public void ChangePath(string path)
         {
-            Path = path.ToLower();//todo: доделать инвариант пути
+            if (string.IsNullOrWhiteSpace(path) || path.Length > 500)
+                throw new ValidationException("Некорректный путь документа.");
+            Path = path;
         }
 
         public void ChangeType(DocumentType type)
         {
+            if (type == DocumentType.Unknown || !Enum.IsDefined(type))
+                throw new ValidationException("Неизвестный тип документа.");
+
             Type = type;
         }
 

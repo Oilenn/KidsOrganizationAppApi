@@ -1,7 +1,7 @@
-﻿using KidsOrganizationApp.Domain;
+using System.ComponentModel.DataAnnotations;
+using KidsOrganizationApp.Domain;
 using KidsOrganizationApp.Repository.Interface;
 using Microsoft.EntityFrameworkCore;
-using System.Reflection.Metadata;
 
 namespace KidsOrganizationApp.Repository
 {
@@ -35,16 +35,32 @@ namespace KidsOrganizationApp.Repository
                 .ToList();
         }
 
-        public async Task<List<Event>> GetAllAsync(CancellationToken cancellationToken = default)
+        public async Task<List<Event>> GetPageAsync(EventQuery query, CancellationToken cancellationToken)
         {
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
-            return await _context.Events
+            if (query.From >= query.To)
+                throw new ValidationException("Начало периода должно быть раньше конца.");
+
+            var items = _context.Events.AsQueryable();
+            if (query.Name != null)
+                items = items.Where(item => item.Name == query.Name.Trim());
+            if (query.From != null)
+                items = items.Where(item => item.Date >= query.From.Value.UtcDateTime);
+            if (query.To != null)
+                items = items.Where(item => item.Date < query.To.Value.UtcDateTime);
+
+            return await items
                 .Include(e => e.Documents)
+                .AsNoTracking()
+                .OrderBy(e => e.Date)
+                .ThenBy(e => e.Id)
+                .Skip(query.Offset)
+                .Take(query.Limit)
                 .ToListAsync(cancellationToken);
         }
 
-        public Event GetById(Guid id)
+        public Event? GetById(Guid id)
         {
             return _context.Events
                 .Include(e => e.Documents)
@@ -62,8 +78,7 @@ namespace KidsOrganizationApp.Repository
 
         public void Update(Event eventEntity)
         {
-            if (eventEntity == null)
-                throw new NullReferenceException(nameof(eventEntity));
+            ArgumentNullException.ThrowIfNull(eventEntity);
 
             _context.Events.Update(eventEntity);
             _context.SaveChanges();
@@ -73,10 +88,8 @@ namespace KidsOrganizationApp.Repository
         {
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
-            if (eventEntity == null)
-                throw new NullReferenceException(nameof(eventEntity));
+            ArgumentNullException.ThrowIfNull(eventEntity);
 
-            _context.Events.Update(eventEntity);
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -84,7 +97,7 @@ namespace KidsOrganizationApp.Repository
         {
             var eventEntity = GetById(id);
             if (eventEntity == null)
-                throw new NullReferenceException(nameof(eventEntity));
+                throw new KeyNotFoundException();
 
             _context.Events.Remove(eventEntity);
             _context.SaveChanges();
@@ -95,7 +108,7 @@ namespace KidsOrganizationApp.Repository
             var eventEntity = await GetByIdAsync(id, cancellationToken);
             using var operation = await _context.EnterOperationAsync(cancellationToken);
             if (eventEntity == null)
-                throw new NullReferenceException(nameof(eventEntity));
+                throw new KeyNotFoundException();
 
             _context.Events.Remove(eventEntity);
             await _context.SaveChangesAsync(cancellationToken);

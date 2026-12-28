@@ -1,5 +1,4 @@
-﻿using System;
-using System.Linq;
+using System.ComponentModel.DataAnnotations;
 
 namespace KidsOrganizationApp.Domain
 {
@@ -12,8 +11,6 @@ namespace KidsOrganizationApp.Domain
 
         private const int MaxLengthNumber = 11;
 
-        protected Contact() { }
-
         public Contact(string mobileNumber, string livingPlace, string? email = null)
         {
             MobileNumber = NormalizePhone(mobileNumber);
@@ -24,15 +21,15 @@ namespace KidsOrganizationApp.Domain
         private static string NormalizePhone(string mobileNumber)
         {
             if (string.IsNullOrWhiteSpace(mobileNumber))
-                throw new ArgumentException("Номер телефона обязателен");
+                throw new ValidationException("Номер телефона обязателен");
 
             var normalized = mobileNumber.Trim();
 
             if (normalized.Length != MaxLengthNumber)
-                throw new ArgumentException("Номер телефона должен содержать 11 цифр");
+                throw new ValidationException("Номер телефона должен содержать 11 цифр");
 
-            if (!normalized.All(char.IsDigit))
-                throw new ArgumentException("Номер телефона должен содержать только цифры");
+            if (!normalized.All(char.IsAsciiDigit))
+                throw new ValidationException("Номер телефона должен содержать только цифры");
 
             return normalized;
         }
@@ -40,7 +37,10 @@ namespace KidsOrganizationApp.Domain
         private static string NormalizeLivingPlace(string livingPlace)
         {
             if (string.IsNullOrWhiteSpace(livingPlace))
-                throw new ArgumentException("Адрес обязателен");
+                throw new ValidationException("Адрес обязателен");
+
+            if (livingPlace.Trim().Length > 200)
+                throw new ValidationException("Адрес должен содержать не более 200 символов.");
 
             return livingPlace.Trim();
         }
@@ -52,8 +52,8 @@ namespace KidsOrganizationApp.Domain
 
             var normalized = email.Trim();
 
-            if (!normalized.Contains("@") || normalized.StartsWith("@") || normalized.EndsWith("@"))
-                throw new ArgumentException("Некорректный email");
+            if (normalized.Length > 150 || normalized.Any(char.IsWhiteSpace) || !new EmailAddressAttribute().IsValid(normalized))
+                throw new ValidationException("Некорректный email");
 
             return normalized;
         }

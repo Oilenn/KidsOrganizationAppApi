@@ -1,22 +1,46 @@
-﻿using KidsOrganizationApp.Domain;
-using KidsOrganizationApp.Repository.Interface;
-using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Xml.Linq;
+using System;
+using KidsOrganizationApp.Domain;
+using KidsOrganizationApp.Repository.Interface;
+using Microsoft.EntityFrameworkCore;
 
 namespace KidsOrganizationApp.Repository
 {
     public class ChildRepository : IChildRepository
     {
-        private AppDbContext _context;
+        private readonly AppDbContext _context;
 
         public ChildRepository(AppDbContext appDbContext)
         {
             _context = appDbContext;
+        }
+
+        public async Task<List<Child>> GetPageAsync(PersonQuery query, CancellationToken cancellationToken)
+        {
+            var items = _context.Children.AsQueryable();
+            if (query.Name != null)
+                items = items.Where(item => item.FullName.Name == query.Name.Trim());
+            if (query.Surname != null)
+                items = items.Where(item => item.FullName.Surname == query.Surname.Trim());
+            if (query.Patronymic != null)
+                items = items.Where(item => item.FullName.Patronymic == query.Patronymic.Trim());
+            if (query.MembershipStatus != null)
+                items = items.Where(item => item.MembershipStatus == query.MembershipStatus);
+
+            return await items
+                .AsNoTracking()
+                .Include(person => person.Parents)
+                .Include(person => person.Documents)
+                .OrderBy(person => person.FullName.Surname)
+                .ThenBy(person => person.FullName.Name)
+                .ThenBy(person => person.Id)
+                .Skip(query.Offset)
+                .Take(query.Limit)
+                .AsSplitQuery()
+                .ToListAsync(cancellationToken);
         }
 
         public void Add(Child child)
@@ -36,6 +60,7 @@ namespace KidsOrganizationApp.Repository
         public List<Child> GetAll()
         {
             return _context.Children
+                .AsSplitQuery()
                 .Include(child => child.Parents)
                 .Include(child => child.Documents)
                 .ToList();
@@ -46,14 +71,16 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Children
+                .AsSplitQuery()
                 .Include(child => child.Parents)
                 .Include(child => child.Documents)
                 .ToListAsync(cancellationToken);
         }
 
-        public Child GetById(Guid id)
+        public Child? GetById(Guid id)
         {
             return _context.Children
+                .AsSplitQuery()
                 .Include(child => child.Parents)
                 .Include(child => child.Documents)
                 .FirstOrDefault(child => child.Id == id);
@@ -64,6 +91,7 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Children
+                .AsSplitQuery()
                 .Include(child => child.Parents)
                 .Include(child => child.Documents)
                 .FirstOrDefaultAsync(child => child.Id == id, cancellationToken);
@@ -72,6 +100,9 @@ namespace KidsOrganizationApp.Repository
         public List<Child> GetByName(string name)
         {
             return _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Name == name)
                 .ToList();
         }
@@ -81,6 +112,9 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Name == name)
                 .ToListAsync(cancellationToken);
         }
@@ -88,6 +122,9 @@ namespace KidsOrganizationApp.Repository
         public List<Child> GetBySurname(string surname)
         {
             return _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Surname == surname)
                 .ToList();
         }
@@ -97,6 +134,9 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Surname == surname)
                 .ToListAsync(cancellationToken);
         }
@@ -104,6 +144,9 @@ namespace KidsOrganizationApp.Repository
         public List<Child> GetByPatronymic(string patronymic)
         {
             return _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Patronymic == patronymic)
                 .ToList();
         }
@@ -113,6 +156,9 @@ namespace KidsOrganizationApp.Repository
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
             return await _context.Children
+                .Include(c => c.Documents)
+                .AsSplitQuery()
+                .Include(c => c.Parents)
                 .Where(c => c.FullName.Patronymic == patronymic)
                 .ToListAsync(cancellationToken);
         }
@@ -121,7 +167,7 @@ namespace KidsOrganizationApp.Repository
         {
             var child = GetById(id);
             if (child == null)
-                throw new NullReferenceException(nameof(id));
+                throw new KeyNotFoundException();
 
             _context.Remove(child);
             _context.SaveChanges();
@@ -132,7 +178,7 @@ namespace KidsOrganizationApp.Repository
             var child = await GetByIdAsync(id, cancellationToken);
             using var operation = await _context.EnterOperationAsync(cancellationToken);
             if (child == null)
-                throw new NullReferenceException(nameof(id));
+                throw new KeyNotFoundException();
 
             _context.Remove(child);
             await _context.SaveChangesAsync(cancellationToken);
@@ -140,8 +186,7 @@ namespace KidsOrganizationApp.Repository
 
         public void Update(Child child)
         {
-            if (child == null)
-                throw new NullReferenceException(nameof(child));
+            ArgumentNullException.ThrowIfNull(child);
 
             _context.Children.Update(child);
             _context.SaveChanges();
@@ -151,10 +196,8 @@ namespace KidsOrganizationApp.Repository
         {
             using var operation = await _context.EnterOperationAsync(cancellationToken);
 
-            if (child == null)
-                throw new NullReferenceException(nameof(child));
+            ArgumentNullException.ThrowIfNull(child);
 
-            _context.Children.Update(child);
             await _context.SaveChangesAsync(cancellationToken);
         }
     }
