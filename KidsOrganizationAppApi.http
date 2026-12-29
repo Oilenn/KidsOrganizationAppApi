@@ -1,6 +1,314 @@
-@KidsOrganizationAppApi_HostAddress = http://localhost:5004
+@host = http://localhost:5004
+# Только для временной базы. Задайте adminPassword, testPassword и nextPassword в закрытом окружении клиента.
 
-GET {{KidsOrganizationAppApi_HostAddress}}/weatherforecast/
-Accept: application/json
+### Войти первым администратором
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "login": "admin", "password": "{{adminPassword}}" }
 
 ###
+GET {{host}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/users?offset=0&limit=25
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+# @name account
+POST {{host}}/api/users
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "login": "sample.reader", "password": "{{testPassword}}", "role": "Viewer" }
+
+###
+GET {{host}}/api/users/{{account.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/users/{{account.response.body.$.id}}/password
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "newPassword": "{{nextPassword}}" }
+
+###
+PUT {{host}}/api/users/{{account.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "role": "Viewer", "isEnabled": false }
+
+###
+# @name parent
+POST {{host}}/api/parents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Анна",
+  "surname": "Примерова",
+  "mobileNumber": "70000000000",
+  "livingPlace": "Тестовый адрес",
+  "dateBirth": "1985-01-01",
+  "membershipStatus": 0
+}
+
+###
+# @name child
+POST {{host}}/api/children
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Иван",
+  "surname": "Примеров",
+  "mobileNumber": "70000000000",
+  "livingPlace": "Тестовый адрес",
+  "dateBirth": "2017-01-01",
+  "membershipStatus": 0,
+  "parentIds": [
+    "{{parent.response.body.$.id}}"
+  ]
+}
+
+###
+GET {{host}}/api/parents?offset=0&limit=25
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/children?offset=0&limit=25&membershipStatus=0
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/parents/{{parent.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/children/{{child.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/parents/{{parent.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Анна",
+  "surname": "Примерова",
+  "mobileNumber": "70000000000",
+  "livingPlace": "Новый адрес",
+  "dateBirth": "1985-01-01",
+  "membershipStatus": 0
+}
+
+###
+PUT {{host}}/api/children/{{child.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Иван",
+  "surname": "Примеров",
+  "mobileNumber": "70000000000",
+  "livingPlace": "Новый адрес",
+  "dateBirth": "2017-01-01",
+  "membershipStatus": 0,
+  "parentIds": [
+    "{{parent.response.body.$.id}}"
+  ]
+}
+
+###
+GET {{host}}/api/children/{{child.response.body.$.id}}/parents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/parents/{{parent.response.body.$.id}}/children
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/children/{{child.response.body.$.id}}/parents/{{parent.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/children/{{child.response.body.$.id}}/parents/{{parent.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+# @name family
+POST {{host}}/api/families
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "child": {
+    "name": "Ирина", "surname": "Примерова", "dateBirth": "2016-01-01",
+    "mobileNumber": "70000000001", "livingPlace": "Тестовый адрес", "parentIds": []
+  },
+  "parents": [
+    {
+      "name": "Пётр", "surname": "Примеров", "dateBirth": "1980-01-01",
+      "mobileNumber": "70000000002", "livingPlace": "Тестовый адрес"
+    }
+  ]
+}
+
+###
+# @name meeting
+POST {{host}}/api/events
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Собрание", "date": "2027-01-15T10:00:00" }
+
+###
+GET {{host}}/api/events?from=2027-01-01T00:00:00Z&to=2027-02-01T00:00:00Z
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/events/{{meeting.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/events/{{meeting.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Встреча", "date": "2027-01-15T11:00:00" }
+
+###
+GET {{host}}/api/children/{{child.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+# @name childFile
+POST {{host}}/api/children/{{child.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=example
+
+--example
+Content-Disposition: form-data; name="type"
+
+4
+--example
+Content-Disposition: form-data; name="file"; filename="example.pdf"
+Content-Type: application/pdf
+
+%PDF-1.4
+%%EOF
+--example--
+
+###
+GET {{host}}/api/parents/{{parent.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+# @name parentFile
+POST {{host}}/api/parents/{{parent.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=example
+
+--example
+Content-Disposition: form-data; name="type"
+
+4
+--example
+Content-Disposition: form-data; name="file"; filename="example.pdf"
+Content-Type: application/pdf
+
+%PDF-1.4
+%%EOF
+--example--
+
+###
+GET {{host}}/api/events/{{meeting.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+# @name meetingFile
+POST {{host}}/api/events/{{meeting.response.body.$.id}}/documents
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=example
+
+--example
+Content-Disposition: form-data; name="type"
+
+4
+--example
+Content-Disposition: form-data; name="file"; filename="example.pdf"
+Content-Type: application/pdf
+
+%PDF-1.4
+%%EOF
+--example--
+
+###
+GET {{host}}/api/documents?ids={{meetingFile.response.body.$.id}}&type=4
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+GET {{host}}/api/documents/{{meetingFile.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/documents/{{meetingFile.response.body.$.id}}/content
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=example
+
+--example
+Content-Disposition: form-data; name="file"; filename="replaced.pdf"
+Content-Type: application/pdf
+
+%PDF-1.5
+%%EOF
+--example--
+
+###
+GET {{host}}/api/documents/{{meetingFile.response.body.$.id}}/content
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+PUT {{host}}/api/documents/{{meetingFile.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "type": 5 }
+
+###
+GET {{host}}/api/export
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/documents/{{meetingFile.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/events/{{meeting.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/families/{{family.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/children/{{child.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+DELETE {{host}}/api/parents/{{parent.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+POST {{host}}/api/auth/logout
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Отдельный сценарий смены пароля. Снова выполните login перед этим запросом.
+PUT {{host}}/api/auth/password
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "currentPassword": "{{adminPassword}}", "newPassword": "{{nextPassword}}" }
